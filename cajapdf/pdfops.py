@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 from pathlib import Path
 
 from pypdf import PdfReader, PdfWriter
@@ -44,21 +45,36 @@ def split_each_page(input_path: str, output_dir: str) -> list[str]:
     return results
 
 
-def split_range(input_path: str, output_path: str, start: int, end: int) -> str:
-    """Extrae las paginas de start a end (1-based, inclusive) a un PDF."""
+def parse_pages(spec: str, n: int) -> list[int]:
+    """Páginas desde 1, en el orden indicado y sin repeticiones."""
+    pages = {}
+    for part in spec.split(","):
+        match = re.fullmatch(r"([0-9]{1,9})(?:\s*[-–]\s*([0-9]{1,9}))?", part.strip())
+        if not match:
+            raise ValueError("Separa las páginas con comas. Ejemplo: 1, 3-5, 8.")
+        start = int(match[1])
+        end = int(match[2] or match[1])
+        if not 1 <= start <= end <= n:
+            raise ValueError(f"Usa páginas del 1 al {n} y rangos de menor a mayor.")
+        for page in range(start, end + 1):
+            pages[page] = None
+    return list(pages)
+
+
+def split_selection(input_path: str, output_path: str, spec: str) -> str:
     reader = PdfReader(input_path)
-    n = len(reader.pages)
-    start = max(1, start)
-    end = min(n, end)
-    if start > end:
-        raise ValueError("Rango de paginas invalido.")
+    pages = parse_pages(spec, len(reader.pages))
     writer = PdfWriter()
-    for i in range(start - 1, end):
-        writer.add_page(reader.pages[i])
+    for page in pages:
+        writer.add_page(reader.pages[page - 1])
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     with open(output_path, "wb") as f:
         writer.write(f)
     return output_path
+
+
+def split_range(input_path: str, output_path: str, start: int, end: int) -> str:
+    return split_selection(input_path, output_path, f"{start}-{end}")
 
 
 # ---------------------------------------------------------------- comprimir

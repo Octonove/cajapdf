@@ -22,7 +22,7 @@ Descarga **directa** del instalador, sin registro. También puedes ver la [últi
 
 ## Funciones
 - **Unir**: varios PDF en uno, en el orden que elijas.
-- **Dividir**: una PDF por cada página, o extraer un rango de páginas.
+- **Dividir** permite crear un PDF por página o extraer páginas y rangos en un solo archivo. Con `5, 1-3, 5` se guardan las páginas 5, 1, 2 y 3 en ese orden, sin duplicados.
 - **Comprimir** con 3 niveles (suave/media/fuerte): remuestrea y recomprime las imágenes del PDF — ahorros reales del 80-95% en documentos escaneados o con fotos; nunca deja el archivo más grande que el original.
 
 ## Privacidad

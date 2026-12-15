@@ -8,6 +8,7 @@ import tkinter as tk
 from pathlib import Path
 
 from PIL import Image
+from pypdf import PdfReader, PdfWriter
 
 from cajapdf import pdfops
 
@@ -61,6 +62,23 @@ rng = str(work / "rango.pdf")
 pdfops.split_range(merged, rng, 2, 3)
 check("extraer rango 2-3", pdfops.page_count(rng) == 2, f"-> {pdfops.page_count(rng)} pags")
 
+# --- Páginas sueltas y rangos en el orden solicitado ---
+original = work / "anchos.pdf"
+writer = PdfWriter()
+for width in (100, 200, 300):
+    writer.add_blank_page(width=width, height=400)
+writer.write(str(original))
+selection = str(work / "seleccion.pdf")
+pdfops.split_selection(str(original), selection, " 3, 1 – 2, 1 ")
+check("selección ordenada sin duplicados",
+      [p.mediabox.width for p in PdfReader(selection).pages] == [300, 100, 200])
+for spec in ("", "1,", "0", "2-1", "1-4", "1-999999999", "a"):
+    try:
+        pdfops.parse_pages(spec, 3)
+    except ValueError:
+        continue
+    check(f"rechazar {spec!r}", False)
+
 # --- Comprimir ---
 comp = str(work / "comprimido.pdf")
 src, dst = pdfops.compress(merged, comp, quality=50)
@@ -73,7 +91,11 @@ try:
     from cajapdf.app import App
     root = tk.Tk()
     root.withdraw()
-    App(root)
+    app = App(root)
+    app.split_from.set(2)
+    check("editar el inicio activa el rango", app.split_mode.get() == "range")
+    app.split_pages.insert(0, "3, 1")
+    check("editar la selección activa el modo correcto", app.split_mode.get() == "selection")
     root.update_idletasks()
     root.destroy()
     check("UI construida", True)

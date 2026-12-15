@@ -151,24 +151,43 @@ class App:
         row = ttk.Frame(tab)
         row.pack(fill="x")
         ttk.Button(row, text="Elegir PDF...", command=self._split_pick).pack(side="left")
-        self.split_lbl = ttk.Label(row, text="Ningun PDF elegido", foreground="#666")
-        self.split_lbl.pack(side="left", padx=10)
+        self.split_lbl = ttk.Label(row, text="Ningún PDF elegido", width=28)
+        self.split_lbl.pack(side="left", fill="x", expand=True, padx=10)
+        self.split_count = ttk.Label(row)
+        self.split_count.pack(side="right")
         self.split_path = None
 
         mode = ttk.LabelFrame(tab, text="Modo", padding=10)
         mode.pack(fill="x", pady=10)
         self.split_mode = tk.StringVar(value="each")
-        ttk.Radiobutton(mode, text="Una PDF por cada pagina", value="each",
+        ttk.Radiobutton(mode, text="Un PDF por página", value="each",
                         variable=self.split_mode).pack(anchor="w")
         r2 = ttk.Frame(mode)
         r2.pack(anchor="w", pady=2)
-        ttk.Radiobutton(r2, text="Extraer paginas de la", value="range",
+        ttk.Radiobutton(r2, text="Extraer de la página", value="range",
                         variable=self.split_mode).pack(side="left")
-        self.split_from = tk.IntVar(value=1)
-        self.split_to = tk.IntVar(value=1)
-        ttk.Spinbox(r2, from_=1, to=99999, width=5, textvariable=self.split_from).pack(side="left", padx=4)
+        self.split_from = ttk.Spinbox(r2, from_=1, to=1, width=6)
+        self.split_from.pack(side="left", padx=4)
         ttk.Label(r2, text="a la").pack(side="left")
-        ttk.Spinbox(r2, from_=1, to=99999, width=5, textvariable=self.split_to).pack(side="left", padx=4)
+        self.split_to = ttk.Spinbox(r2, from_=1, to=1, width=6)
+        self.split_to.pack(side="left", padx=4)
+        r3 = ttk.Frame(mode)
+        r3.pack(fill="x", pady=2)
+        ttk.Radiobutton(r3, text="Páginas y rangos", value="selection",
+                        variable=self.split_mode).pack(side="left")
+        self.split_pages = ttk.Entry(r3)
+        self.split_pages.pack(side="left", fill="x", expand=True, padx=4)
+        # Cambiar de modo al editar, nunca por recorrer los campos con Tab.
+        self.split_values = []
+        for field in (self.split_from, self.split_to, self.split_pages):
+            selection = field is self.split_pages
+            value = tk.StringVar(value="" if selection else "1")
+            self.split_values.append(value)
+            field.configure(textvariable=value)
+            value.trace_add("write", lambda *_, multi=selection: self.split_mode.set(
+                "selection" if multi else "range"))
+        ttk.Label(mode, text="Ejemplo: 5, 1-3, 8. Se respeta el orden sin repetir páginas.",
+                  wraplength=480).pack(anchor="w", padx=20)
 
         ttk.Button(tab, text="Dividir...", style="Primary.TButton",
                    command=self._do_split).pack(anchor="w")
@@ -183,28 +202,50 @@ class App:
             messagebox.showerror(APP_NAME, f"No se pudo leer el PDF:\n{exc}")
             return
         self.split_path = f
-        self.split_lbl.configure(text=f"{Path(f).name}  ({n} paginas)")
-        self.split_to.set(n)
+        self.split_n = n
+        self.split_lbl.configure(text=Path(f).name)
+        self.split_count.configure(text="1 página" if n == 1 else f"{n} páginas")
+        mode = self.split_mode.get()
+        for field, value in ((self.split_from, 1), (self.split_to, n)):
+            field.configure(to=n)
+            field.set(value)
+        self.split_pages.delete(0, "end")
+        self.split_mode.set(mode)
 
     def _do_split(self) -> None:
         if not self.split_path:
             messagebox.showinfo(APP_NAME, "Elige primero un PDF.")
             return
-        if self.split_mode.get() == "each":
+        path = self.split_path
+        mode = self.split_mode.get()
+        if mode == "each":
             d = filedialog.askdirectory(title="Carpeta de salida", initialdir=self.outdir)
             if not d:
                 return
-            self._run(lambda: pdfops.split_each_page(self.split_path, d),
-                      lambda v, e: self._done(e, f"Generadas {len(v) if v else 0} paginas en:\n{d}", d))
+            self._run(lambda: pdfops.split_each_page(path, d),
+                      lambda v, e: self._done(e, f"Generadas {len(v) if v else 0} páginas en:\n{d}", d))
         else:
-            a, b = self.split_from.get(), self.split_to.get()
+            if mode == "range":
+                a, b = self.split_from.get().strip(), self.split_to.get().strip()
+                if not (a.isdecimal() and b.isdecimal()):
+                    messagebox.showerror(APP_NAME, "Escribe un número de página en cada campo.")
+                    return
+                spec = f"{a}-{b}"
+            else:
+                spec = self.split_pages.get()
+            try:
+                pages = pdfops.parse_pages(spec, self.split_n)
+            except ValueError as exc:
+                messagebox.showerror(APP_NAME, str(exc))
+                return
+            suffix = f"{pages[0]}-{pages[-1]}" if mode == "range" else "seleccion"
             out = filedialog.asksaveasfilename(
-                initialdir=self.outdir, initialfile=f"{Path(self.split_path).stem}_{a}-{b}.pdf",
+                initialdir=self.outdir, initialfile=f"{Path(path).stem}_{suffix}.pdf",
                 defaultextension=".pdf", filetypes=[("PDF", "*.pdf")])
             if not out:
                 return
-            self._run(lambda: pdfops.split_range(self.split_path, out, a, b),
-                      lambda v, e: self._done(e, f"Paginas {a}-{b} guardadas:\n{out}", out))
+            self._run(lambda: pdfops.split_selection(path, out, spec),
+                      lambda v, e: self._done(e, f"Páginas guardadas ({len(pages)}):\n{out}", out))
 
     # ---------------------------------------------------------- Comprimir
     def _build_compress_tab(self, nb) -> None:

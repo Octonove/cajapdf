@@ -25,7 +25,7 @@ Or in USDC. Send **USDC only** and **only on the network shown**; on any other n
 ## Features
 
 - Merge several PDFs into one
-- Split a PDF into pages or ranges
+- Split a PDF into individual pages or extract a selection like `5, 1-3` in the specified order, without duplicates
 - Compress heavy PDFs before sending them
 - Minimal, fast, 100% local
 
